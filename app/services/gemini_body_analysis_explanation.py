@@ -33,9 +33,10 @@ def explain_body_analysis_with_gemini(result: BodyAnalysisResult) -> str:
         if body_type in item.supported_types
     ]
     prompt = (
-        "아래 설문 응답이 대표 유형 판정에 어떻게 반영됐는지 한국어 존댓말 두 문장으로 설명하세요. "
+        "아래 설문 응답이 대표 유형 판정에 어떻게 반영됐는지 한국어 존댓말 한 문장으로 설명하세요. "
         "대표 유형은 확정된 값입니다. 설문에서 선택한 응답임을 명시하고, "
-        "제공된 근거를 빠짐없이 사용하세요. 새로운 신체 특징, 스타일 추천, "
+        "제공된 근거를 빠짐없이 사용하세요. 개별 응답을 전체 체형, 키, 체중으로 일반화하지 마세요. "
+        "새로운 신체 특징, 스타일 추천, "
         "성별에 관한 표현을 추가하지 마세요. 설명 문장만 출력하세요.\n"
         f"대표 유형: {TYPE_LABELS[body_type]}\n"
         f"설문 근거: {', '.join(evidence)}"
