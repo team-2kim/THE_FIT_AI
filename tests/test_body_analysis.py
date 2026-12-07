@@ -38,7 +38,7 @@ class BodyAnalysisTest(TestCase):
         self.assertEqual(result.exclusive_counts["STRAIGHT"], 2)
 
     def test_unknown_and_unmapped_answers_award_no_points(self):
-        for answers in (self.answers(), self.answers(Q1="MEDIUM", Q4="CLEAR")):
+        for answers in (self.answers(), self.answers(Q1="MEDIUM", Q4="PROMINENT")):
             with self.subTest(answers=answers):
                 result = analyze_body_type(answers)
                 self.assertEqual(result.reason, "NO_SCORING_EVIDENCE")

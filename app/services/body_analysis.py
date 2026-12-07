@@ -10,10 +10,10 @@ ANSWER_TYPES = {
     "Q2": {"LEVEL": ("NATURAL",), "SLOPED": ("WAVE",)},
     "Q3": {
         "BARELY_VISIBLE": ("STRAIGHT",),
-        "MILD": ("WAVE",),
+        "VISIBLE": ("WAVE",),
         "PROMINENT": ("NATURAL",),
     },
-    "Q4": {"BARELY_VISIBLE": ("STRAIGHT",), "PARTLY_VISIBLE": (), "CLEAR": ()},
+    "Q4": {"BARELY_VISIBLE": ("STRAIGHT",), "PARTLY_VISIBLE": (), "PROMINENT": ()},
     "Q5": {"THIN_FLAT": ("WAVE", "NATURAL"), "MEDIUM": (), "THICK": ("STRAIGHT",)},
     "Q6": {"SHORT": ("STRAIGHT",), "MEDIUM": (), "LONG": ("WAVE",)},
     "Q7": {"SHORT": ("STRAIGHT",), "MEDIUM": (), "LONG": ("WAVE",)},

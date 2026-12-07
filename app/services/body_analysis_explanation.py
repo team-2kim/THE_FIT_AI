@@ -3,14 +3,14 @@ from app.services.body_analysis import BodyAnalysisResult
 TYPE_LABELS = {"STRAIGHT": "스트레이트", "WAVE": "웨이브", "NATURAL": "내추럴"}
 
 EVIDENCE_LABELS = {
-    ("Q1", "THIN"): "얇은 몸통",
-    ("Q1", "THICK"): "두꺼운 몸통",
+    ("Q1", "THIN"): "얇은 가슴",
+    ("Q1", "THICK"): "두꺼운 가슴",
     ("Q2", "LEVEL"): "거의 수평인 어깨선",
     ("Q2", "SLOPED"): "바깥쪽으로 내려가는 어깨선",
-    ("Q3", "BARELY_VISIBLE"): "거의 구분되지 않는 쇄골 윤곽",
-    ("Q3", "MILD"): "크게 도드라지지 않는 쇄골 윤곽",
-    ("Q3", "PROMINENT"): "뚜렷한 쇄골 윤곽",
-    ("Q4", "BARELY_VISIBLE"): "거의 보이지 않는 견갑골 윤곽",
+    ("Q3", "BARELY_VISIBLE"): "거의 구분되지 않는 무릎뼈 윤곽",
+    ("Q3", "VISIBLE"): "보이는 무릎뼈 윤곽",
+    ("Q3", "PROMINENT"): "뚜렷한 무릎뼈 윤곽",
+    ("Q4", "BARELY_VISIBLE"): "거의 보이지 않는 쇄골 윤곽",
     ("Q5", "THIN_FLAT"): "얇고 납작한 손등",
     ("Q5", "THICK"): "도톰한 손등",
     ("Q6", "SHORT"): "짧은 목",

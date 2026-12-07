@@ -79,3 +79,16 @@ print(explain_body_analysis_with_gemini(result))
   > 귀하께서 설문에서 선택하신 거의 수평인 어깨선, 뚜렷한 쇄골 윤곽, 얇고 납작한 손등이라는 응답을 바탕으로 대표 유형이 내추럴로 판정되었습니다.
 
 두 응답 모두 한 문장이고 규칙 판정과 일치했다. 스트레이트는 근거 2개, 내추럴은 근거 3개를 모두 반영했다. 전체 체형에 대한 추가 추론이나 스타일 추천은 없었다. 웨이브를 포함한 유형별 대표 사례 3개가 이번 검증 기준을 충족했다.
+
+## FastAPI 연동 검증
+
+로컬 PowerShell에서 `POST /internal/v1/body-analyses`를 호출했다. 설문 버전은 1이며 Q1은 `THIN`, Q2는 `SLOPED`, Q5는 `THIN_FLAT`, 나머지는 `UNKNOWN`으로 입력했다.
+
+| 검증 사례 | 재현 조건 | 실제 결과 | 판정 |
+| --- | --- | --- | --- |
+| Gemini 설명 생성 | 정상 키로 실행한 로컬 서버에 요청 | HTTP 200, `DETERMINED`, `WAVE`, `explanationSource=GEMINI`, `fallbackReason=null`. 한 문장에 설문 근거 3개가 포함됐다. | 통과 |
+| Gemini 호출 실패 | 잘못된 키로 실행한 별도 로컬 서버(8001)에 같은 설문 입력으로 요청 | HTTP 200, `success=true`, `DETERMINED`, `WAVE`. `analysisText`에 기본 설명을 반환했고 `explanationSource=TEMPLATE`, `fallbackReason=GENERATION_FAILED`, `holdReason=null`이었다. | 통과 |
+
+두 응답에서 태그는 `THIN_CHEST`, `SLOPED_SHOULDERS`, `THIN_FLAT_HANDS` 순서였으며, 점수는 스트레이트 0/6, 웨이브 3/6(단독 근거 2개), 내추럴 1/3이었다. 응답을 UTF-8로 읽어 전체 JSON과 한글 설명을 확인했다.
+
+판정 보류, 토큰 누락, 미지원 설문 버전은 이번 로컬 실행 결과에 포함되지 않았다.
