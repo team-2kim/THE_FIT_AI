@@ -36,6 +36,11 @@ dist/
 outputs/
 checkpoints/
 
+# Local collection files
+/html/
+/products.json
+/products_batch.json
+
 # Logs
 *.log
 
