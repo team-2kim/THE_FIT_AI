@@ -8,12 +8,15 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from app.collect_musinsa import ATTRIBUTE_FIELDS
+
 
 def sql_text(value):
     return f"CONVERT(X'{value.encode('utf-8').hex()}' USING utf8mb4)"
 
 
 def build_sql(products):
+    optional_fields = ("brand_name", "source_category_code", "list_price", *ATTRIBUTE_FIELDS)
     rows = []
     for product in products:
         images = []
@@ -33,14 +36,20 @@ def build_sql(products):
             "source", "source_product_id", "source_product_url", "name"
         )]
         fields.extend([str(price), sql_text(json.dumps(images, ensure_ascii=False))])
+        for key in optional_fields:
+            value = product.get(key)
+            fields.append("NULL" if value is None else str(value) if type(value) is int else sql_text(value))
         rows.append("(" + ", ".join(fields) + ")")
     if not rows:
         raise ValueError("No products to import")
     return (
         "INSERT INTO collected_products "
-        "(source, source_product_id, source_product_url, name, sale_price, images) VALUES\n"
+        "(source, source_product_id, source_product_url, name, sale_price, images, "
+        + ", ".join(optional_fields) + ") VALUES\n"
         + ",\n".join(rows)
-        + "\nON DUPLICATE KEY UPDATE id = collected_products.id;\n"
+        + "\nAS incoming ON DUPLICATE KEY UPDATE "
+        + ", ".join(f"{key} = COALESCE(collected_products.{key}, incoming.{key})" for key in optional_fields)
+        + ";\n"
     )
 
 

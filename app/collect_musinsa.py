@@ -42,6 +42,61 @@ def extract_detail_image_urls(html, product_url):
     return list(parser.urls)
 
 
+ATTRIBUTE_FIELDS = ("description", "fit", "length", "neckline", "material")
+
+
+class DetailTextParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        if data.strip():
+            self.parts.append(data.strip())
+
+
+def named_attribute(pattern, name, description, flags=0):
+    for text in (name, description):
+        matches = {
+            re.sub(r"\s+", "", match[0]).upper()
+            for match in re.finditer(pattern, text, flags)
+        }
+        if matches:
+            return matches.pop() if len(matches) == 1 else None
+    return None
+
+
+def extract_attributes(html, name, category_code=None):
+    parser = DetailTextParser()
+    for contents in dict.fromkeys(GOODS_CONTENTS.findall(html)):
+        parser.feed(json.loads(contents))
+        parser.close()
+        parser.reset()
+    description = " ".join(parser.parts)
+    fit = named_attribute(r"(?:세미\s*와이드|와이드|오버사이즈|오버|슬림|레귤러|릴랙스|루즈|테이퍼드)\s*핏", name, description)
+    neckline = named_attribute(r"(?:크루|라운드|브이|V|유|U|스퀘어|보트|터틀|하이|홀터)\s*넥", name, description, re.IGNORECASE)
+    length = {"100001": "숏", "100002": "미디", "100003": "롱",
+              "100004": "숏", "100005": "미디", "100006": "롱"}.get(category_code)
+    if not length and not (category_code or "").startswith("103"):
+        matches = {value for value, pattern in (
+            ("숏", r"크롭|숏|미니"), ("미디", r"미디"), ("롱", r"롱|맥시")
+        ) if re.search(rf"(?<!\w)(?:{pattern})(?!\w)", name)}
+        if not matches:
+            matches = {value for value, pattern in (
+                ("숏", r"크롭|숏|미니"), ("미디", r"미디"), ("롱", r"롱|맥시")
+            ) if re.search(rf"(?<!\w)(?:{pattern})\s*(?:기장|길이)(?!\w)", description)}
+        if len(matches) == 1:
+            length = matches.pop()
+    material = named_attribute(r"(?<![가-힣])(?:면|코튼|폴리에스터|나일론|울|모달|레이온|린넨|리넨|아크릴)\s*혼방", name, description)
+    return {
+        "description": description.encode("utf-8")[:65535].decode("utf-8", errors="ignore") or None,
+        "fit": fit,
+        "length": length,
+        "neckline": neckline,
+        "material": material,
+    }
+
+
 class ProductParser(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -61,8 +116,53 @@ class ProductParser(HTMLParser):
             self.documents.append(json.loads(data))
 
 
+class MetadataParser(ProductParser):
+    def __init__(self):
+        super().__init__()
+        self.metadata = {}
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if tag == "meta":
+            attributes = dict(attrs)
+            name = attributes.get("property")
+            value = attributes.get("content")
+            if name and value:
+                self.metadata.setdefault(name, value)
+
+
+def product_metadata(documents, product, html, metadata=None):
+    metadata = metadata or {}
+    category_code = None
+    for node in (
+        node for document in documents
+        for node in (document if isinstance(document, list) else document.get("@graph", [document]))
+        if isinstance(node, dict)
+    ):
+        if node.get("@type") != "BreadcrumbList":
+            continue
+        for item in sorted(node.get("itemListElement", []), key=lambda item: item["position"]):
+            category_url = urlsplit(item.get("item", ""))
+            match = re.fullmatch(r"/category/([0-9]+)(?:/goods)?/?", category_url.path)
+            if category_url.hostname == "www.musinsa.com" and match:
+                category_code = match[1]
+        if category_code:
+            break
+    brand = product.get("brand")
+    brand_name = metadata.get("product:brand") or (
+        brand.get("name") if isinstance(brand, dict) else brand
+    )
+    price = metadata.get("product:price:normal_price", "")
+    return {
+        **extract_attributes(html, product["name"], category_code),
+        "brand_name": brand_name or None,
+        "source_category_code": category_code,
+        "list_price": int(price) if re.fullmatch(r"[0-9]{1,10}", price) and int(price) <= 4294967295 else None,
+    }
+
+
 def extract_product(html):
-    parser = ProductParser()
+    parser = MetadataParser()
     parser.feed(html)
     parser.close()
     for document in parser.documents:
@@ -70,6 +170,7 @@ def extract_product(html):
         for node in nodes:
             if node.get("@type") == "Product":
                 record = product_record(node)
+                record.update(product_metadata(parser.documents, node, html, parser.metadata))
                 record["detail_image_urls"] = extract_detail_image_urls(
                     html, record["source_product_url"]
                 )

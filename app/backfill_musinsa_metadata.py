@@ -1,32 +1,14 @@
 """Fill missing product metadata from saved Musinsa detail pages."""
 
 import argparse
-import json
-import re
 import subprocess
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
-from app.collect_musinsa import ProductParser, product_id
+from app.collect_musinsa import ATTRIBUTE_FIELDS, MetadataParser, product_id, product_metadata
 from app.import_collected_products import sql_text
 from app.upload_collected_images import mysql
-
-
-class MetadataParser(ProductParser):
-    def __init__(self):
-        super().__init__()
-        self.metadata = {}
-
-    def handle_starttag(self, tag, attrs):
-        super().handle_starttag(tag, attrs)
-        if tag == "meta":
-            attributes = dict(attrs)
-            name = attributes.get("property")
-            value = attributes.get("content")
-            if name and value:
-                self.metadata.setdefault(name, value)
 
 
 def extract_metadata(html):
@@ -44,27 +26,7 @@ def extract_metadata(html):
         return None
     url = product.get("url") or product["offers"]["url"]
     identifier = product_id(url)
-    category_code = None
-    for node in nodes:
-        if node.get("@type") != "BreadcrumbList":
-            continue
-        for item in sorted(node.get("itemListElement", []), key=lambda item: item["position"]):
-            category_url = urlsplit(item.get("item", ""))
-            match = re.fullmatch(r"/category/([0-9]+)(?:/goods)?/?", category_url.path)
-            if category_url.hostname == "www.musinsa.com" and match:
-                category_code = match[1]
-        if category_code:
-            break
-    brand = product.get("brand")
-    brand_name = parser.metadata.get("product:brand") or (
-        brand.get("name") if isinstance(brand, dict) else brand
-    )
-    price = parser.metadata.get("product:price:normal_price", "")
-    return identifier, {
-        "brand_name": brand_name or None,
-        "source_category_code": category_code,
-        "list_price": int(price) if re.fullmatch(r"[0-9]{1,10}", price) and int(price) <= 4294967295 else None,
-    }
+    return identifier, product_metadata(parser.documents, product, html, parser.metadata)
 
 
 def main():
@@ -94,7 +56,7 @@ def main():
         if not products:
             raise ValueError("No Musinsa product HTML found")
         print(f"Read {len(products)} unique products", flush=True)
-        for key in ("brand_name", "source_category_code", "list_price"):
+        for key in ("brand_name", "source_category_code", "list_price", *ATTRIBUTE_FIELDS):
             print(f"{key}: {sum(key in fields for fields in products.values())}", flush=True)
         if args.dry_run:
             return
