@@ -87,11 +87,12 @@ def registration_sql(ids, apply):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db-env", type=Path, required=True)
+    parser.add_argument("--product-id", action="append", help="Musinsa ID, repeatable")
     parser.add_argument("--apply", action="store_true", help="Commit the batch")
     args = parser.parse_args()
     config = dotenv_values(args.db_env)
     try:
-        rows = mysql(config, """SELECT source_product_id FROM collected_products
+        rows = list(dict.fromkeys(args.product_id)) if args.product_id else mysql(config, """SELECT source_product_id FROM collected_products
                                WHERE source = 'MUSINSA' ORDER BY id;""").splitlines()
         if not rows or any(not row.isascii() or not row.isdecimal() for row in rows):
             raise ValueError("Expected numeric Musinsa product IDs")

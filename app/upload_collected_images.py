@@ -59,7 +59,7 @@ def download(client, url, directory):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     target = cli.add_mutually_exclusive_group(required=True)
-    target.add_argument("--product-id")
+    target.add_argument("--product-id", action="append", help="Musinsa ID, repeatable")
     target.add_argument("--all", action="store_true", help="Process all pending Musinsa gallery images")
     cli.add_argument("--limit", type=int, help="Maximum number of pending products with --all")
     cli.add_argument("--dry-run", action="store_true", help="Count pending images without uploading")
@@ -68,7 +68,7 @@ def main():
     cli.add_argument("--profile", default="thefit")
     cli.add_argument("--region", default="ap-southeast-2")
     args = cli.parse_args()
-    if args.product_id and (not args.product_id.isascii() or not args.product_id.isdecimal()):
+    if any(not identifier.isascii() or not identifier.isdecimal() for identifier in args.product_id or []):
         cli.error("Expected a numeric Musinsa product ID")
     if args.limit is not None and (not args.all or args.limit < 1):
         cli.error("--limit requires --all and a positive number")
@@ -80,17 +80,18 @@ def main():
     try:
         where = "source = 'MUSINSA'"
         if args.product_id:
-            where += f" AND source_product_id = {sql_text(args.product_id)}"
+            ids = ", ".join(map(sql_text, args.product_id))
+            where += f" AND source_product_id IN ({ids})"
         stored = mysql(config, f"""
             SELECT JSON_ARRAY(source_product_id, images)
             FROM collected_products WHERE {where} ORDER BY id;
         """)
-        if args.product_id and not stored:
+        rows = [json.loads(line) for line in stored.splitlines()]
+        if args.product_id and set(args.product_id) != {identifier for identifier, _ in rows}:
             raise ValueError("No stored images for this product")
         pending = []
         pending_products = 0
-        for line in stored.splitlines():
-            product_id, images = json.loads(line)
+        for product_id, images in rows:
             if images is None and args.product_id:
                 raise ValueError("No stored images for this product")
             product_images = [

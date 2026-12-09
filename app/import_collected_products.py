@@ -76,8 +76,7 @@ def main():
             ["mysql", "--protocol=TCP", "--host=127.0.0.1", "--port", config["DB_PORT"],
              "--user", config["DB_USER"], "--database", config["DB_NAME"],
              "--default-character-set=utf8mb4"],
-            input=sql,
-            text=True,
+            input=sql.encode("utf-8"),
             env={**os.environ, "MYSQL_PWD": config["DB_PASSWORD"]},
             check=True,
         )
