@@ -1,4 +1,4 @@
-# 저장한 무신사 HTML로 로컬 상품 등록하기
+# 저장한 HTML로 로컬 상품 등록하기
 
 **HTML 준비 → 스타일 검수 → 등록 미리보기 → 실제 저장**
 
@@ -74,7 +74,7 @@ python -m app.register_musinsa_batch register html/batches/first-import --db-env
 
 ### 등록한 상품 조회
 
-쿼리의 `1457560`을 확인할 무신사 상품번호로 바꾼다. `display_order = 0`은 대표 이미지이고, `image_url`에는 S3 객체 키가 저장된다.
+쿼리의 `1457560`을 확인할 상품번호로 바꾼다. `display_order = 0`은 대표 이미지이고, `image_url`에는 S3 객체 키가 저장된다.
 
 ```sql
 SELECT p.product_id, p.product_name, p.description, p.fit, p.length,
