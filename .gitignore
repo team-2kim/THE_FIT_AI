@@ -41,6 +41,9 @@ checkpoints/
 /products.json
 /products_batch.json
 /products_for_import.json
+/musinsa_product_urls.txt
+/products_url_*.json
+/products_url_*.retry.txt
 
 # Logs
 *.log
