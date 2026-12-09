@@ -36,6 +36,17 @@ dist/
 outputs/
 checkpoints/
 
+# Local collection files
+/html/
+/products.json
+/products_batch.json
+/products_for_import.json
+/style_review.csv
+/style_review_*.csv
+/musinsa_product_urls.txt
+/products_url_*.json
+/products_url_*.retry.txt
+
 # Logs
 *.log
 

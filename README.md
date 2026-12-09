@@ -348,3 +348,6 @@ python -m uvicorn app.main:app --reload --port 8001
 - 운영체제별 라이브러리 호환성을 확인한다.
 - `--reload` 옵션은 로컬 개발 환경에서만 사용한다.
 - 팀원 간 Python 버전을 통일한다.
+## 무신사 상품 수동 등록
+
+저장한 상품 HTML을 다른 로컬 환경에서 등록하는 절차는 [무신사 상품 등록 가이드](docs/musinsa-local-import.md)를 참고한다.
