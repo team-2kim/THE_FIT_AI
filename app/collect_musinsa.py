@@ -5,7 +5,37 @@ import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
+
+
+GOODS_CONTENTS = re.compile(r'"goodsContents"\s*:\s*("(?:[^"\\]|\\.)*")')
+
+
+class DetailImageParser(HTMLParser):
+    def __init__(self, product_url):
+        super().__init__()
+        self.product_url = product_url
+        self.urls = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "img":
+            return
+        attributes = dict(attrs)
+        source = attributes.get("data-src") or attributes.get("src")
+        if not source or not source.strip():
+            return
+        url = urljoin(self.product_url, source.strip())
+        if urlsplit(url).scheme in {"http", "https"}:
+            self.urls[url] = None
+
+
+def extract_detail_image_urls(html, product_url):
+    parser = DetailImageParser(product_url)
+    for contents in dict.fromkeys(GOODS_CONTENTS.findall(html)):
+        parser.feed(json.loads(contents))
+        parser.close()
+        parser.reset()
+    return list(parser.urls)
 
 
 class ProductParser(HTMLParser):
@@ -35,7 +65,11 @@ def extract_product(html):
         nodes = document if isinstance(document, list) else document.get("@graph", [document])
         for node in nodes:
             if node.get("@type") == "Product":
-                return product_record(node)
+                record = product_record(node)
+                record["detail_image_urls"] = extract_detail_image_urls(
+                    html, record["source_product_url"]
+                )
+                return record
     raise ValueError("No Product JSON-LD found")
 
 
