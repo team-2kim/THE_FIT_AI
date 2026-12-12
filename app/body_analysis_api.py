@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from app.services.body_analysis import ANSWER_TYPES, MAX_SCORES, analyze_body_type
+from app.services.body_analysis_v2 import MAX_HALF_POINTS, analyze_body_type_v2
 from app.services.gemini_body_analysis_explanation import (
     ENV_FILE,
     generate_body_analysis_explanation,
@@ -66,13 +67,13 @@ async def analyze(request: Request):
     except (ValueError, KeyError, TypeError, AttributeError):
         return error_response(400, "INVALID_REQUEST", "요청 형식 또는 필수 입력값이 올바르지 않습니다.")
 
-    if version != 1:
+    if version not in (1, 2):
         return error_response(409, "SURVEY_VERSION_UNSUPPORTED", "지원하지 않는 체형 설문 버전입니다.")
 
     if not isinstance(answers, dict):
         return error_response(400, "INVALID_SURVEY_ANSWER", "설문 응답이 올바르지 않습니다.")
     try:
-        result = analyze_body_type(answers)
+        result = analyze_body_type(answers) if version == 1 else analyze_body_type_v2(answers)
     except ValueError:
         return error_response(400, "INVALID_SURVEY_ANSWER", "설문 응답이 올바르지 않습니다.")
 
@@ -80,19 +81,28 @@ async def analyze(request: Request):
         analysis_text, fallback = await generate_body_analysis_explanation(result)
         determined = result.representative_type is not None
         hold_reason = None if determined else {"TIE": "TIED_SCORE"}.get(result.reason, result.reason)
+        maxima = MAX_SCORES
+        selection = {}
         tags = [
             choices[answers[question]]
             for question, choices in TAG_CODES.items()
             if answers[question] in choices
-        ]
+        ] if version == 1 else list(result.tags)
+        if version == 2:
+            maxima = {kind: points // 2 for kind, points in MAX_HALF_POINTS.items()}
+            selection = {
+                "recommendedBodyType": result.recommended_type,
+                "candidateBodyTypes": list(result.candidate_types),
+            }
         return {
             "success": True,
             "data": {
                 "requestId": request_id,
                 "surveyVersion": version,
-                "classificationVersion": "BODY_RULE_V1",
+                "classificationVersion": f"BODY_RULE_V{version}",
                 "classificationStatus": "DETERMINED" if determined else "UNDETERMINED",
                 "bodyType": result.representative_type,
+                **selection,
                 "bodyTags": list(dict.fromkeys(tags)),
                 "typeScores": {
                     name: {
@@ -101,7 +111,7 @@ async def analyze(request: Request):
                         "normalizedScore": round(float(result.ratios[name]), 4),
                         "exclusiveEvidenceCount": result.exclusive_counts[name],
                     }
-                    for name, maximum in MAX_SCORES.items()
+                    for name, maximum in maxima.items()
                 },
                 "analysisText": analysis_text,
                 "holdReason": hold_reason,

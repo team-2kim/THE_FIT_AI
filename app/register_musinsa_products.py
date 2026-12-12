@@ -41,7 +41,15 @@ GALLERY = """JSON_TABLE(cp.images, '$[*]' COLUMNS (
 
 
 def registration_sql(ids, apply):
-    mapping = "CASE cp.source_category_code\n" + "\n".join(
+    # Musinsa shoe codes can include a third category level.
+    category_code = """CASE
+        WHEN cp.source_category_code = '103007001' THEN '103002'
+        WHEN cp.source_category_code = '103007002' THEN '103003'
+        WHEN cp.source_category_code REGEXP '^103[0-9]{6}$'
+        THEN LEFT(cp.source_category_code, 6)
+        ELSE cp.source_category_code
+    END"""
+    mapping = f"CASE ({category_code})\n" + "\n".join(
         f"WHEN '{source}' THEN '{target}'"
         for target, codes in CATEGORY_GROUPS.items()
         for source in codes.split()
