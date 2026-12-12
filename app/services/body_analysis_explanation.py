@@ -32,11 +32,15 @@ HOLD_MESSAGES = {
 def explain_body_analysis(result: BodyAnalysisResult) -> str:
     """Turn an internal analysis result into Korean text for the user."""
     body_type = result.representative_type
+    if result.recommended_type:
+        label = TYPE_LABELS[result.recommended_type]
+        return f"설문에서 {label} 점수가 가장 높아 피팅 유형으로 추천해요. 다른 유형으로도 변경할 수 있어요."
+
     if body_type is None:
         return HOLD_MESSAGES[result.reason]
 
     evidence = [
-        EVIDENCE_LABELS[item.question, item.answer]
+        item.label or EVIDENCE_LABELS[item.question, item.answer]
         for item in result.evidence
         if body_type in item.supported_types
     ]

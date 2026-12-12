@@ -25,16 +25,20 @@ class Evidence:
     question: str
     answer: str
     supported_types: tuple[str, ...]
+    label: str | None = None
 
 
 @dataclass(frozen=True)
 class BodyAnalysisResult:
     representative_type: str | None
     reason: str
-    scores: dict[str, int]
+    scores: dict[str, int | float]
     ratios: dict[str, Fraction]
     exclusive_counts: dict[str, int]
     evidence: tuple[Evidence, ...]
+    recommended_type: str | None = None
+    candidate_types: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
 
 
 def analyze_body_type(answers: Mapping[str, str]) -> BodyAnalysisResult:

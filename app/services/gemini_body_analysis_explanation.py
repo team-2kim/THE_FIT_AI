@@ -31,7 +31,7 @@ async def generate_body_analysis_explanation(result: BodyAnalysisResult) -> tupl
         return fallback, "GENERATION_FAILED"
 
     evidence = [
-        EVIDENCE_LABELS[item.question, item.answer]
+        item.label or EVIDENCE_LABELS[item.question, item.answer]
         for item in result.evidence
         if body_type in item.supported_types
     ]
