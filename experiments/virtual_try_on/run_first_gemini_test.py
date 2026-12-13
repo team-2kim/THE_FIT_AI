@@ -12,11 +12,20 @@ repo = experiment.parents[1]
 
 
 CATEGORY_INSTRUCTIONS = {
-    "top": "Replace the existing top. Keep the hem outside the bottoms unless the request specifies tucking.",
-    "bottom": "Replace the existing bottom. Preserve the garment's rise and use the target person's natural waist as a reference.",
-    "outerwear": "Layer it over the selected or existing top.",
-    "dress": "Replace the existing top and bottom with the dress.",
-    "shoes": "Apply the shoes to both feet.",
+    "top": (
+        "Replace the existing top. Preserve the original hem shape and length. "
+        "Keep the top untucked unless requested otherwise. Where the hem overlaps "
+        "the waistband, let it fall visibly over the waistband."
+    ),
+    "bottom": (
+        "Replace the existing bottom. Preserve its rise, leg shape, and visible pleats. "
+        "Place the waistband at the height implied by the garment's rise on the target person."
+    ),
+    "outerwear": (
+        "Layer it over the selected top or dress. If neither is selected, layer it over the existing top or dress."
+    ),
+    "dress": "Replace the existing top and bottom with the dress. Keep any selected outerwear over the dress.",
+    "shoes": "Fit the shoes to both feet while preserving the foot position.",
 }
 OUTFITS = {
     "straight": (
@@ -37,18 +46,23 @@ OUTFITS = {
 }
 OUTFIT_PROMPT = (
     "Create one photorealistic full-body virtual try-on image. Image 1 is the target person. "
+    "Dress the person in all selected items together as one outfit, using each item in its listed role. "
     "Use each reference only for the listed garment. Ignore other garments, accessories, "
     "and styling in the reference photos. Preserve each selected garment's visible color, "
-    "pattern, cut, length and details. Preserve the target person's face, body proportions, "
-    "pose, background, and all clothing or footwear outside the requested changes. "
+    "pattern, cut, length, visible details, and intended fit. Preserve the target person's face, "
+    "body proportions, pose, background, and all clothing or footwear outside the requested changes. "
     "Keep the entire head and both feet inside the original full-body framing. "
-    "Render natural layering and fabric drape. Return one edited image."
+    "Determine where items overlap from their lengths, shapes, and the person's pose. "
+    "Where garments overlap, render the outer layer in front and show only the naturally visible "
+    "parts of the inner layers. Leave room for the layers underneath. Let the fabric hang naturally, "
+    "with distinct edges, soft folds, and contact shadows where fabrics meet. "
+    "Match the lighting in Image 1. Return one edited image."
 )
 
 
 def build_outfit_prompt(garments):
     instructions = [
-        f"Image {index}: apply only the {description}. {CATEGORY_INSTRUCTIONS[category]}"
+        f"Image {index}: apply only the {description} (role: {category}). {CATEGORY_INSTRUCTIONS[category]}"
         for index, (_, category, description) in enumerate(garments, start=2)
     ]
     return "\n".join([OUTFIT_PROMPT, *instructions])
@@ -74,7 +88,7 @@ def main():
         person, garments = OUTFITS[args.outfit]
         names = (person, *(filename for filename, _, _ in garments))
         prompt = build_outfit_prompt(garments)
-        output_name = f"VTO-outfit-{args.outfit}-gms-v2"
+        output_name = f"VTO-outfit-{args.outfit}-gms-v3"
     else:
         names = ("natural-model.png", "sample-tshirt.jpg")
         prompt = next(
