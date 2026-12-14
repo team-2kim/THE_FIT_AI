@@ -13,9 +13,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, UploadFile
-from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.formparsers import MultiPartException
 from starlette.requests import ClientDisconnect
 
+from app.api.multipart import CompleteMultipartParser
 from app.services.virtual_fitting import FittingError, GARMENT_ROLES, generate_fitting, image_part
 
 router = APIRouter()
@@ -51,7 +52,7 @@ class ErrorResponse(BaseModel):
     error: ErrorDetail
 
 
-class FittingMultipartParser(MultiPartParser):
+class FittingMultipartParser(CompleteMultipartParser):
     def on_part_begin(self) -> None:
         super().on_part_begin()
         self.file_bytes = 0
@@ -62,17 +63,6 @@ class FittingMultipartParser(MultiPartParser):
             if self.file_bytes > MAX_IMAGE_BYTES:
                 raise FittingError("IMAGE_TOO_LARGE")
         super().on_part_data(data, start, end)
-
-    def on_end(self) -> None:
-        self.complete = True
-
-    async def parse(self) -> FormData:
-        self.complete = False
-        form = await super().parse()
-        if not self.complete:
-            await form.close()
-            raise MultiPartException("Incomplete multipart body.")
-        return form
 
 
 def parse_fields(form: FormData) -> tuple[str, list[str], list[UploadFile]]:
