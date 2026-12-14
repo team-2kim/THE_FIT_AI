@@ -2,9 +2,7 @@ import argparse
 import base64
 import json
 import os
-import re
 import sys
-from collections import Counter
 from pathlib import Path
 from time import monotonic
 
@@ -21,7 +19,8 @@ from app.services.body_analysis import analyze_body_type
 from app.services.body_analysis_explanation import EVIDENCE_LABELS
 from app.services.gemini_body_analysis_explanation import MODEL, URL
 from app.services.styling_report_prompt import STYLING_REPORT_PROMPT, STYLING_REPORT_SCHEMA
-from experiments.styling_report.material_check import check_material_claims
+from app.services.styling_report_response import confirmed_design_elements
+from app.services.styling_report_checks import check_material_claims, check_survey_evidence
 
 straight_inputs = {
     "analysisType": "PERSONALIZED",
@@ -107,16 +106,7 @@ cases = {
     },
 }
 
-attribute_labels = {"fit": "핏", "length": "기장", "neckline": "넥라인", "material": "소재"}
 torso_answer_labels = {"THIN": "몸통 두께가 얇은 편", "THICK": "몸통 두께가 두꺼운 편"}
-
-
-def confirmed_design_elements(product):
-    return [
-        f"{label}: {value}"
-        for field, label in attribute_labels.items()
-        if (value := product.get(field)) is not None and value.strip()
-    ]
 
 
 def compose_report(generated, products):
@@ -139,36 +129,6 @@ def compose_report(generated, products):
         "stylingTips": generated["stylingTips"],
         "alternativeSuggestions": generated["alternativeSuggestions"],
     }
-
-
-def check_survey_evidence(analyses, survey_evidence, analysis_type):
-    answers = {item["questionId"]: item["answerText"] for item in survey_evidence}
-    issues = []
-    citations = []
-    for analysis in analyses:
-        product_id = analysis["productId"]
-        evidence_ids = analysis["surveyEvidenceIds"]
-        quotes = [
-            curly or straight
-            for curly, straight in re.findall(r'“([^”]+)”|"([^"]+)"', analysis["suitabilityReason"])
-        ]
-        if not evidence_ids and not quotes:
-            continue
-
-        expected_quotes = [answers.get(question_id) for question_id in evidence_ids]
-        citations.append({"productId": product_id, "questionIds": evidence_ids, "quotes": quotes})
-        if analysis_type == "GENERAL":
-            issues.append(f"Product {product_id}: general analysis must not cite survey evidence.")
-        elif (
-            len(set(evidence_ids)) != len(evidence_ids)
-            or None in expected_quotes
-            or Counter(quotes) != Counter(expected_quotes)
-        ):
-            issues.append(f"Product {product_id}: survey quotes do not match the declared answer IDs.")
-
-    if analysis_type == "PERSONALIZED" and not citations:
-        issues.append("No personalized survey quote was found.")
-    return {"passed": not issues, "citations": citations, "issues": issues}
 
 
 def parse_generated_report(payload):

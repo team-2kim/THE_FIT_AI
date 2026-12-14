@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 
 
 MATERIAL_NAMES = {
@@ -84,3 +85,33 @@ def check_material_claims(generated, products):
             check(text, f"{field}[{index}]", all_allowed, summary_id, current_item_context(text))
 
     return {"passed": not issues, "issues": issues}
+
+
+def check_survey_evidence(analyses, survey_evidence, analysis_type):
+    answers = {item["questionId"]: item["answerText"] for item in survey_evidence}
+    issues = []
+    citations = []
+    for analysis in analyses:
+        product_id = analysis["productId"]
+        evidence_ids = analysis["surveyEvidenceIds"]
+        quotes = [
+            curly or straight
+            for curly, straight in re.findall(r'“([^”]+)”|"([^"]+)"', analysis["suitabilityReason"])
+        ]
+        if not evidence_ids and not quotes:
+            continue
+
+        expected_quotes = [answers.get(question_id) for question_id in evidence_ids]
+        citations.append({"productId": product_id, "questionIds": evidence_ids, "quotes": quotes})
+        if analysis_type == "GENERAL":
+            issues.append(f"Product {product_id}: general analysis must not cite survey evidence.")
+        elif (
+            len(set(evidence_ids)) != len(evidence_ids)
+            or None in expected_quotes
+            or Counter(quotes) != Counter(expected_quotes)
+        ):
+            issues.append(f"Product {product_id}: survey quotes do not match the declared answer IDs.")
+
+    if analysis_type == "PERSONALIZED" and not citations:
+        issues.append("No personalized survey quote was found.")
+    return {"passed": not issues, "citations": citations, "issues": issues}
