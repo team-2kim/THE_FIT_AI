@@ -1,0 +1,266 @@
+import argparse
+import base64
+import json
+import os
+import sys
+from pathlib import Path
+from time import monotonic
+
+import httpx
+from dotenv import dotenv_values
+from PIL import Image
+
+repo = Path(__file__).resolve().parents[2]
+previous_result_dir = repo / "outputs/styling-report/survey-evidence"
+result_dir = repo / "outputs/styling-report/surface-description"
+sys.path.insert(0, str(repo))
+
+from app.services.body_analysis import analyze_body_type
+from app.services.body_analysis_explanation import EVIDENCE_LABELS
+from app.services.gemini_body_analysis_explanation import MODEL, URL
+from app.services.styling_report_prompt import STYLING_REPORT_PROMPT, STYLING_REPORT_SCHEMA
+from app.services.styling_report_response import confirmed_design_elements
+from app.services.styling_report_checks import check_material_claims, check_survey_evidence
+
+straight_inputs = {
+    "analysisType": "PERSONALIZED",
+    "bodyProfile": {
+        "classificationVersion": "BODY_RULE_V1",
+        "classificationStatus": "DETERMINED",
+        "bodyType": "STRAIGHT",
+        "bodyTags": ["THICK_CHEST", "LESS_VISIBLE_KNEECAPS"],
+        "analysisText": "설문에서 몸통 두께가 두껍고 무릎뼈 윤곽이 거의 보이지 않는다고 응답해 스트레이트 유형으로 판정되었습니다.",
+    },
+    "products": [
+        {"productId": 101, "productName": "회색 블라우스", "categoryCode": "SHIRT_BLOUSE",
+         "styleCode": "BASIC_MINIMAL", "neckline": "COLLAR"},
+        {"productId": 205, "productName": "검은 플리츠 반바지", "categoryCode": "SHORTS",
+         "styleCode": "BASIC_MINIMAL"},
+        {"productId": 309, "productName": "로퍼", "categoryCode": "DRESS_SHOES_LOAFERS",
+         "styleCode": "CLASSIC_FORMAL"},
+    ],
+}
+
+cases = {
+    "straight": {
+        "image": "VTO-outfit-straight-gms-v3.jpg",
+        "output": "sr-001-response.json",
+        "answers": {"Q1": "THICK", "Q3": "BARELY_VISIBLE"},
+        "inputs": straight_inputs,
+    },
+    "natural": {
+        "image": "VTO-outfit-natural-gms.jpg",
+        "output": "sr-002-natural-response.json",
+        "answers": {"Q2": "LEVEL", "Q3": "PROMINENT", "Q5": "THIN_FLAT"},
+        "inputs": {
+            "analysisType": "PERSONALIZED",
+            "bodyProfile": {
+                "classificationVersion": "BODY_RULE_V1",
+                "classificationStatus": "DETERMINED",
+                "bodyType": "NATURAL",
+                "bodyTags": ["LEVEL_SHOULDERS", "PROMINENT_KNEECAPS", "THIN_FLAT_HANDS"],
+                "analysisText": "설문에서 어깨선이 수평이고 무릎뼈 윤곽이 뚜렷하며 손등이 얇고 납작하다고 응답해 내추럴 유형으로 판정되었습니다.",
+            },
+            "products": [
+                {"productId": 401, "productName": "갈색 코트", "categoryCode": "COAT",
+                 "styleCode": "CLASSIC_FORMAL"},
+                {"productId": 402, "productName": "짙은 회색 긴 바지", "categoryCode": "SLACKS",
+                 "styleCode": "BASIC_MINIMAL"},
+            ],
+        },
+    },
+    "wave": {
+        "image": "VTO-outfit-wave-gms.jpg",
+        "output": "sr-003-wave-response.json",
+        "answers": {"Q1": "THIN", "Q2": "SLOPED", "Q5": "THIN_FLAT"},
+        "inputs": {
+            "analysisType": "PERSONALIZED",
+            "bodyProfile": {
+                "classificationVersion": "BODY_RULE_V1",
+                "classificationStatus": "DETERMINED",
+                "bodyType": "WAVE",
+                "bodyTags": ["THIN_CHEST", "SLOPED_SHOULDERS", "THIN_FLAT_HANDS"],
+                "analysisText": "설문에서 몸통이 얇고 어깨선이 내려가며 손등이 얇고 납작하다고 응답해 웨이브 유형으로 판정되었습니다.",
+            },
+            "products": [
+                {"productId": 501, "productName": "검은 긴소매 원피스", "categoryCode": "DRESS",
+                 "styleCode": "FEMININE"},
+            ],
+        },
+    },
+    "general": {
+        "image": "VTO-outfit-straight-gms-v3.jpg",
+        "output": "sr-004-general-response.json",
+        "answers": {"Q5": "THIN_FLAT"},
+        "inputs": {
+            "analysisType": "GENERAL",
+            "bodyProfile": {
+                "classificationVersion": "BODY_RULE_V1",
+                "classificationStatus": "UNDETERMINED",
+                "bodyType": None,
+                "bodyTags": [],
+                "analysisText": "설문 응답만으로 대표 체형을 확정하지 않았습니다.",
+            },
+            "products": straight_inputs["products"],
+        },
+    },
+}
+
+torso_answer_labels = {"THIN": "몸통 두께가 얇은 편", "THICK": "몸통 두께가 두꺼운 편"}
+
+
+def compose_report(generated, products):
+    analyses = generated["productAnalyses"]
+    expected_ids = [product["productId"] for product in products]
+    if [analysis["productId"] for analysis in analyses] != expected_ids:
+        raise ValueError("Report product IDs do not match the input order.")
+
+    return {
+        "summary": generated["summary"],
+        "productAnalyses": [
+            {
+                "productId": product["productId"],
+                "suitabilityReason": analysis["suitabilityReason"],
+                "designElements": confirmed_design_elements(product),
+                "considerations": analysis["considerations"],
+            }
+            for product, analysis in zip(products, analyses, strict=True)
+        ],
+        "stylingTips": generated["stylingTips"],
+        "alternativeSuggestions": generated["alternativeSuggestions"],
+    }
+
+
+def parse_generated_report(payload):
+    candidate = payload["candidates"][0]
+    if candidate["finishReason"] != "STOP":
+        raise SystemExit(f"Gemini did not complete the report: {candidate['finishReason']}")
+    return json.loads(
+        "".join(part["text"] for part in candidate["content"]["parts"] if not part.get("thought"))
+    )
+
+
+parser = argparse.ArgumentParser(description="Run a styling report prompt experiment.")
+parser.add_argument("--case", choices=cases, default="straight", help="Select a fitting image and test profile.")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--dry-run", action="store_true", help="Check inputs and print the prompt without an API call.")
+mode.add_argument("--check-saved", action="store_true", help="Check a saved response without an API call.")
+args = parser.parse_args()
+case = cases[args.case]
+inputs = case["inputs"]
+analysis_type = inputs["analysisType"]
+output = result_dir / case["output"]
+
+if args.check_saved:
+    if not output.is_file():
+        output = previous_result_dir / case["output"]
+    if not output.is_file():
+        raise SystemExit(f"Saved response not found: {output.name}")
+    saved = json.loads(output.read_text(encoding="utf-8"))
+    generated = parse_generated_report(saved)
+    compose_report(generated, inputs["products"])
+    checks = {
+        "analysisType": analysis_type,
+        "surveyEvidenceCheck": check_survey_evidence(
+            generated["productAnalyses"], saved["suppliedSurveyEvidence"], analysis_type
+        ),
+        "materialClaimCheck": check_material_claims(generated, inputs["products"]),
+    }
+    print(json.dumps(checks, ensure_ascii=False, indent=2))
+    raise SystemExit(0)
+
+image_path = repo / "experiments/fitting" / case["image"]
+with Image.open(image_path) as image:
+    assert image.format == "JPEG"
+    image.verify()
+
+answers = dict.fromkeys((f"Q{i}" for i in range(1, 8)), "UNKNOWN")
+answers.update(case["answers"])
+body_result = analyze_body_type(answers)
+assert body_result.representative_type == inputs["bodyProfile"]["bodyType"]
+survey_evidence = [
+    {
+        "questionId": item.question,
+        "answerText": (
+            torso_answer_labels[item.answer] if item.question == "Q1"
+            else EVIDENCE_LABELS[item.question, item.answer]
+        ),
+    }
+    for item in body_result.evidence
+]
+model_inputs = {**inputs, "surveyEvidence": survey_evidence}
+if analysis_type == "GENERAL":
+    survey_evidence = []
+    model_inputs = {"analysisType": analysis_type, "products": inputs["products"], "surveyEvidence": survey_evidence}
+
+if args.dry_run:
+    print(f"{MODEL} | {image_path.name}")
+    print(STYLING_REPORT_PROMPT)
+    print(json.dumps(model_inputs, ensure_ascii=False, indent=2))
+    raise SystemExit(0)
+
+key = os.getenv("GEMINI_API_KEY") or dotenv_values(repo / ".env").get("GEMINI_API_KEY")
+if not key:
+    raise SystemExit("GEMINI_API_KEY is missing")
+
+if output.exists():
+    raise SystemExit("This case already has a response.")
+
+started = monotonic()
+try:
+    response = httpx.post(
+        URL,
+        headers={"x-goog-api-key": key},
+        json={
+            "systemInstruction": {"parts": [{"text": STYLING_REPORT_PROMPT}]},
+            "contents": [{"parts": [
+                {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(image_path.read_bytes()).decode()}},
+                {"text": json.dumps(model_inputs, ensure_ascii=False)},
+            ]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": STYLING_REPORT_SCHEMA,
+                "thinkingConfig": {"thinkingLevel": "MINIMAL"},
+                "maxOutputTokens": 1800,
+            },
+        },
+        timeout=httpx.Timeout(40, connect=10),
+    )
+except httpx.RequestError as error:
+    raise SystemExit(f"{type(error).__name__} after {monotonic() - started:.2f}s") from None
+
+elapsed = round(monotonic() - started, 2)
+payload = response.json()
+print(f"HTTP {response.status_code}, {elapsed:.2f}s, configured model {MODEL}")
+if response.is_error:
+    error = payload.get("error", {})
+    raise SystemExit(error.get("status", "Gemini request failed"))
+
+generated = parse_generated_report(payload)
+report = compose_report(generated, inputs["products"])
+evidence_check = check_survey_evidence(generated["productAnalyses"], survey_evidence, analysis_type)
+material_check = check_material_claims(generated, inputs["products"])
+
+result_dir.mkdir(parents=True, exist_ok=True)
+with output.open("x", encoding="utf-8") as file:
+    json.dump(
+        {
+            "elapsedSeconds": elapsed,
+            **payload,
+            "analysisType": analysis_type,
+            "suppliedSurveyEvidence": survey_evidence,
+            "surveyEvidenceCheck": evidence_check,
+            "materialClaimCheck": material_check,
+            "composedReport": report,
+        },
+        file,
+        ensure_ascii=False,
+        indent=2,
+    )
+print(payload.get("usageMetadata"))
+print(json.dumps(
+    {"analysisType": analysis_type, "surveyEvidenceCheck": evidence_check, "materialClaimCheck": material_check},
+    ensure_ascii=False,
+    indent=2,
+))
+print(json.dumps(report, ensure_ascii=False, indent=2))
