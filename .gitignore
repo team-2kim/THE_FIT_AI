@@ -35,9 +35,9 @@ dist/
 # Experiment outputs
 outputs/
 checkpoints/
-/experiments/virtual_try_on/VTO-*.png
-/experiments/virtual_try_on/VTO-*.jpg
-/experiments/virtual_try_on/VTO-*.webp
+/experiments/fitting/VTO-*.png
+/experiments/fitting/VTO-*.jpg
+/experiments/fitting/VTO-*.webp
 
 # Local collection files
 /html/
@@ -49,7 +49,7 @@ checkpoints/
 /musinsa_product_urls.txt
 /products_url_*.json
 /products_url_*.retry.txt
-/experiments/virtual_try_on/samples/
+/experiments/fitting/samples/
 
 # Logs
 *.log
