@@ -7,7 +7,7 @@ from dotenv import dotenv_values
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from app.services.body_analysis import ANSWER_TYPES, MAX_SCORES, analyze_body_type
+from app.services.body_analysis import ANSWER_TYPES, MAX_SCORES, TAG_CODES, analyze_body_type
 from app.services.body_analysis_v2 import MAX_HALF_POINTS, analyze_body_type_v2
 from app.services.gemini_body_analysis_explanation import (
     ENV_FILE,
@@ -16,19 +16,6 @@ from app.services.gemini_body_analysis_explanation import (
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-TAG_CODES = {
-    "Q1": dict(THIN="THIN_CHEST", MEDIUM="MEDIUM_CHEST", THICK="THICK_CHEST"),
-    "Q2": dict(LEVEL="LEVEL_SHOULDERS", SLOPED="SLOPED_SHOULDERS"),
-    "Q3": dict(BARELY_VISIBLE="LESS_VISIBLE_KNEECAPS", VISIBLE="VISIBLE_KNEECAPS",
-               PROMINENT="PROMINENT_KNEECAPS"),
-    "Q4": dict(BARELY_VISIBLE="LESS_VISIBLE_COLLARBONES",
-               PARTLY_VISIBLE="PARTLY_VISIBLE_COLLARBONES",
-               PROMINENT="PROMINENT_COLLARBONES"),
-    "Q5": dict(THIN_FLAT="THIN_FLAT_HANDS", MEDIUM="MEDIUM_HAND_THICKNESS",
-               THICK="THICK_HANDS"),
-    "Q6": dict(SHORT="SHORT_NECK", MEDIUM="MEDIUM_NECK", LONG="LONG_NECK"),
-    "Q7": dict(SHORT="SHORT_WAIST", MEDIUM="MEDIUM_WAIST", LONG="LONG_WAIST"),
-}
 
 
 def error_response(status, code, message, headers=None):
