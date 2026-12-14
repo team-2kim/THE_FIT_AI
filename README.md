@@ -110,7 +110,7 @@ python -m pytest -q
 | `app/body_analysis_api.py`, `app/api/` | 체형 분석, 가상 피팅, 어울림 분석 요청 처리 |
 | `app/services/` | 체형 판정 규칙, 모델 연동, 프롬프트, 응답 검증 |
 | `app/schemas/` | 어울림 분석 요청·응답 스키마 |
-| `app/register_musinsa_batch.py` | 무신사 상품 데이터 일괄 등록 |
+| `app/register_musinsa_batch.py` | 상품 데이터 일괄 등록 |
 | `docs/`, `experiments/` | 설계 문서와 실험 기록 |
 | `tests/` | 주요 기능의 테스트 |
 
