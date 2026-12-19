@@ -15,7 +15,7 @@ repo = experiment.parents[1]
 if not __package__:
     sys.path.insert(0, str(repo))
 
-from app.services.virtual_fitting_prompt import build_outfit_prompt
+from app.services.virtual_fitting_prompt import build_outfit_parts
 
 
 OUTFITS = {
@@ -56,8 +56,7 @@ def main():
     if args.outfit:
         person, garments = OUTFITS[args.outfit]
         names = (person, *(filename for filename, _, _ in garments))
-        prompt = build_outfit_prompt((category, description) for _, category, description in garments)
-        output_name = f"VTO-outfit-{args.outfit}-gms-v3"
+        output_name = f"VTO-outfit-{args.outfit}-gms-v5"
     else:
         names = ("natural-model.png", "sample-tshirt.jpg")
         prompt = next(
@@ -70,20 +69,28 @@ def main():
     for path in paths:
         if not path.is_file() or path.stat().st_size == 0:
             raise SystemExit(f"Missing or empty sample: {path.name}")
+    images = []
+    for path in paths:
+        mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
+        data = base64.b64encode(path.read_bytes()).decode("ascii")
+        images.append({"inlineData": {"mimeType": mime, "data": data}})
+    if args.outfit:
+        parts = build_outfit_parts(
+            ((category, description) for _, category, description in garments), images
+        )
+    else:
+        parts = [{"text": prompt}, *images]
+
     if args.dry_run:
         print(f"{model}: {', '.join(names)} -> {output_name}.*")
-        print(prompt)
+        image_names = iter(names)
+        for part in parts:
+            print(part["text"] if "text" in part else f"[image: {next(image_names)}]")
         return
     if list(experiment.glob(f"{output_name}.*")):
         raise SystemExit(f"{output_name} already has a result.")
     if not key:
         raise SystemExit(f"{key_name} is missing.")
-
-    parts = [{"text": prompt}]
-    for path in paths:
-        mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
-        data = base64.b64encode(path.read_bytes()).decode("ascii")
-        parts.append({"inlineData": {"mimeType": mime, "data": data}})
 
     started = monotonic()
     try:

@@ -5,7 +5,7 @@ from io import BytesIO
 import httpx
 from PIL import Image, ImageOps
 
-from app.services.virtual_fitting_prompt import build_outfit_prompt
+from app.services.virtual_fitting_prompt import build_outfit_parts
 
 GMS_MODEL_URL = (
     "https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com"
@@ -43,7 +43,7 @@ def image_part(data: bytes) -> dict:
 
 
 async def generate_fitting(api_key: str, categories: list[str], images: list[dict]) -> bytes:
-    prompt = build_outfit_prompt(GARMENT_ROLES[category] for category in categories)
+    parts = build_outfit_parts((GARMENT_ROLES[category] for category in categories), images)
     try:
         async with asyncio.timeout(GMS_TIMEOUT_SECONDS):
             async with httpx.AsyncClient(timeout=httpx.Timeout(GMS_TIMEOUT_SECONDS, connect=10)) as client:
@@ -51,7 +51,7 @@ async def generate_fitting(api_key: str, categories: list[str], images: list[dic
                     GMS_MODEL_URL,
                     headers={"x-goog-api-key": api_key},
                     json={
-                        "contents": [{"parts": [{"text": prompt}, *images]}],
+                        "contents": [{"parts": parts}],
                         "generationConfig": {"responseModalities": ["IMAGE"]},
                     },
                 )
