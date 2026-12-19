@@ -63,10 +63,21 @@ def gms(monkeypatch):
     return upstream
 
 
-@pytest.mark.parametrize("categories", [("DRESS",), ("TOP", "BOTTOM", "SHOES"), ("OUTER", "BOTTOM")])
+@pytest.mark.parametrize("categories", [
+    ("DRESS",),
+    ("TOP", "BOTTOM", "SHOES"),
+    ("BOTTOM", "TOP", "SHOES"),
+    ("SHOES", "BOTTOM", "TOP"),
+    ("OUTER", "BOTTOM"),
+    ("SHOES", "OUTER", "BOTTOM", "TOP"),
+    ("DRESS", "OUTER", "SHOES"),
+])
 def test_returns_one_jpeg_from_one_gms_call(gms, categories):
     person = image_bytes("PNG")
-    garments = [image_bytes(fmt, "blue") for fmt in ("JPEG", "WEBP", "PNG")[:len(categories)]]
+    garments = [
+        image_bytes(fmt, color)
+        for fmt, color in zip(("JPEG", "WEBP", "PNG", "PNG"), ("blue", "green", "yellow", "purple"))
+    ][:len(categories)]
     response = TestClient(app).post(
         PATH, headers=AUTH, data=payload(*categories), files=uploads(person, *garments),
     )
@@ -82,10 +93,35 @@ def test_returns_one_jpeg_from_one_gms_call(gms, categories):
     request, = gms["requests"]
     assert request.headers["x-goog-api-key"] == "gms-key"
     assert request.url.path.endswith("/gemini-3.1-flash-image:generateContent")
-    parts = json.loads(request.content)["contents"][0]["parts"]
-    for index in range(2, len(categories) + 2):
-        assert f"Image {index}:" in parts[0]["text"]
-    assert [base64.b64decode(part["inlineData"]["data"]) for part in parts[1:]] == [person, *garments]
+    body = json.loads(request.content)
+    content, = body["contents"]
+    parts = content["parts"]
+    assert body["generationConfig"] == {"responseModalities": ["IMAGE"]}
+    assert len(parts) == 4 + 2 * len(categories)
+    assert "role labels are authoritative" in parts[0]["text"]
+    assert "localized clothing edit" in parts[0]["text"]
+    assert "never reshape the body" in parts[0]["text"]
+    assert "Image 1 [TARGET PERSON]" in parts[1]["text"]
+    assert "shoulder width" in parts[1]["text"]
+    assert "distance between the feet" in parts[1]["text"]
+    assert "aspect ratio, subject scale and placement" in parts[1]["text"]
+    assert "changes to the underlying body geometry are not" in parts[1]["text"]
+    assert base64.b64decode(parts[2]["inlineData"]["data"]) == person
+
+    roles = {"TOP": "TOP", "BOTTOM": "BOTTOM", "OUTER": "OUTERWEAR",
+             "DRESS": "DRESS", "SHOES": "SHOES"}
+    for index, (category, garment) in enumerate(zip(categories, garments, strict=True)):
+        label = f"Image {index + 2} [{roles[category]}]"
+        instruction, image = parts[3 + index * 2:5 + index * 2]
+        assert label in instruction["text"]
+        assert "Ignore all other garments" in instruction["text"]
+        assert "Do not copy the reference model's body shape" in instruction["text"]
+        assert base64.b64decode(image["inlineData"]["data"]) == garment
+        assert f"{roles[category]} from Image {index + 2}" in parts[-1]["text"]
+    assert f"Required items ({len(categories)})" in parts[-1]["text"]
+    assert "Do not omit, substitute" in parts[-1]["text"]
+    assert "preserve the same body geometry, joint positions, pose" in parts[-1]["text"]
+    assert "Return exactly one edited image" in parts[-1]["text"]
 
 
 @pytest.mark.parametrize(("case", "status", "code"), [
