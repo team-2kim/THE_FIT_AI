@@ -27,6 +27,9 @@ OUTFIT_PROMPT = (
     "a model wearing other clothes: ignore every item outside its assigned role. "
     "Never use one reference to replace a garment assigned to another reference. "
     "Preserve each selected garment's visible color, pattern, cut, length, details and intended fit. "
+    "Use the assigned garment reference as the sole source of its base color, pattern and design. "
+    "Completely replace the original garment in each selected category, even when the original and selected garments have similar shapes or styles. "
+    "Do not retain, blend or transfer the original garment's color, pattern, texture or design into the replacement garment. "
     "Treat this as a localized clothing edit of the target image, not a new portrait or a recreation of the model. "
     "Fit the selected clothes to the existing body; never reshape the body to fit the clothes. "
     "Preserve the target person's face, underlying body shape, pose, background, and clothing or "
@@ -34,7 +37,12 @@ OUTFIT_PROMPT = (
     "Determine natural overlaps from garment lengths, shapes and the person's pose. "
     "Render outer layers in front with only naturally visible parts of inner layers, "
     "leaving room for layers underneath. Use natural folds, distinct edges and contact shadows. "
-    "Match the lighting of the target image."
+    "Match the lighting of the target image while preserving each selected garment's reference color. "
+    "Allow natural lighting, highlights and shadows, but do not change the garment's base color, hue or relative lightness. "
+    "If garment appearance or intended fit conflicts with the target person's "
+    "body geometry, prioritize preserving the target person's anatomy. "
+    "Adjust garment drape, tension and folds to accommodate the existing body, "
+    "without altering the person's proportions. "
 )
 
 TARGET_INSTRUCTION = (
@@ -48,6 +56,11 @@ TARGET_INSTRUCTION = (
     "Keep the original camera viewpoint, aspect ratio, subject scale and placement, and background. "
     "Natural changes to the visible clothing silhouette and the coverage of skin are allowed; "
     "changes to the underlying body geometry are not."
+    "When replacing long or loose garments with shorter or tighter garments, "
+    "reconstruct previously covered body regions conservatively using the target person's "
+    "visible anatomy, joint positions and existing body proportions. "
+    "Do not infer body geometry from garment reference models or idealized body shapes. "
+    "Keep the original hip, knee and ankle positions even when skin coverage changes. "
 )
 
 
@@ -79,7 +92,8 @@ def build_outfit_parts(
         f"Required items ({len(roles)}): {', '.join(selections)}. "
         "Before returning the image, check that every selected item is present in its own role "
         "and no item from the wrong reference has been copied. Do not omit, substitute "
-        "or invent selected items, even if a reference model's outfit looks more coordinated. "
+        "Verify that each selected garment's base color, pattern and design match its assigned reference. "
+        "Ensure that no visual attributes from the replaced original garments remain in the edited regions. "
         "Allow only natural occlusion from selected garment layers; do not leave selected footwear "
         "unapplied or revert selected regions to the target's original clothing. "
         "Also compare the result with Image 1: preserve the same body geometry, joint positions, pose, "
