@@ -30,16 +30,38 @@ class FittingError(Exception):
 def image_part(data: bytes) -> dict:
     try:
         with Image.open(BytesIO(data)) as image:
+            if image.format == "MPO":
+                image.seek(0)
+                output = BytesIO()
+
+                ImageOps.exif_transpose(image).convert("RGB").save(
+                    output,
+                    format="JPEG",
+                    quality=95,
+                )
+
+                data = output.getvalue()
+
+        with Image.open(BytesIO(data)) as image:
             mime = MIME_BY_FORMAT.get(image.format)
+
             if mime is None:
                 raise FittingError("UNSUPPORTED_MEDIA_TYPE")
+
             image.verify()
+
         with Image.open(BytesIO(data)) as image:
             image.load()
+
     except IMAGE_ERRORS:
         raise FittingError("INVALID_IMAGE") from None
 
-    return {"inlineData": {"mimeType": mime, "data": base64.b64encode(data).decode("ascii")}}
+    return {
+        "inlineData": {
+            "mimeType": mime,
+            "data": base64.b64encode(data).decode("ascii"),
+        }
+    }
 
 
 async def generate_fitting(api_key: str, categories: list[str], images: list[dict]) -> bytes:
