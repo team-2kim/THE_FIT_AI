@@ -108,7 +108,13 @@ def test_returns_styling_report_from_multipart(gemini, metadata, jpeg, analysis_
         "modelVersion": "GEMINI_V1",
     }}
     request, = gemini["requests"]
-    inputs = json.loads(json.loads(request.content)["contents"][0]["parts"][1]["text"])
+    payload = json.loads(request.content)
+    prompt = payload["systemInstruction"]["parts"][0]["text"]
+    assert "LANGUAGE REQUIREMENT (mandatory for both PERSONALIZED and GENERAL)" in prompt
+    assert "every user-facing natural-language value in Korean (ko-KR)" in prompt
+    assert "summary, suitabilityReason, imageObservations, considerations, stylingTips, and alternativeSuggestions" in prompt
+    assert "Keep the JSON keys, productId, and surveyEvidenceIds unchanged" in prompt
+    inputs = json.loads(payload["contents"][0]["parts"][1]["text"])
     assert ("bodyProfile" in inputs) == (analysis_type == "PERSONALIZED")
 
 
