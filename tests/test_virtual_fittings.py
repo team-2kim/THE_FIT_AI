@@ -38,10 +38,10 @@ def uploads(person, *garments):
 
 
 @pytest.fixture
-def gms(monkeypatch):
+def gemini(monkeypatch):
     monkeypatch.setenv("VIRTUAL_FITTING_SERVICE_TOKEN", "fitting-token")
     monkeypatch.setenv("BODY_ANALYSIS_SERVICE_TOKEN", "body-token")
-    monkeypatch.setenv("GMS_API_KEY", "gms-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-key")
     response = httpx.Response(200, json={
         "candidates": [{"content": {"parts": [{
             "inlineData": {"mimeType": "image/png", "data": base64.b64encode(image_bytes()).decode()},
@@ -72,7 +72,7 @@ def gms(monkeypatch):
     ("SHOES", "OUTER", "BOTTOM", "TOP"),
     ("DRESS", "OUTER", "SHOES"),
 ])
-def test_returns_one_jpeg_from_one_gms_call(gms, categories):
+def test_returns_one_jpeg_from_one_gemini_call(gemini, categories):
     person = image_bytes("PNG")
     garments = [
         image_bytes(fmt, color)
@@ -90,13 +90,19 @@ def test_returns_one_jpeg_from_one_gms_call(gms, categories):
         assert result.format == "JPEG"
         result.load()
 
-    request, = gms["requests"]
-    assert request.headers["x-goog-api-key"] == "gms-key"
-    assert request.url.path.endswith("/gemini-3.1-flash-image:generateContent")
+    request, = gemini["requests"]
+    assert request.headers["x-goog-api-key"] == "gemini-key"
+    assert str(request.url) == (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-3.1-flash-image:generateContent"
+    )
     body = json.loads(request.content)
     content, = body["contents"]
     parts = content["parts"]
-    assert body["generationConfig"] == {"responseModalities": ["IMAGE"]}
+    assert body["generationConfig"] == {
+        "responseModalities": ["IMAGE"],
+        "imageConfig": {"aspectRatio": "1:1"},
+    }
     assert len(parts) == 4 + 2 * len(categories)
     assert "role labels are authoritative" in parts[0]["text"]
     assert "localized clothing edit" in parts[0]["text"]
@@ -136,7 +142,7 @@ def test_returns_one_jpeg_from_one_gms_call(gms, categories):
     ("oversize_image", 413, "IMAGE_TOO_LARGE"),
     ("gif", 415, "UNSUPPORTED_MEDIA_TYPE"),
 ])
-def test_rejects_invalid_requests_before_gms(gms, case, status, code):
+def test_rejects_invalid_requests_before_gemini(gemini, case, status, code):
     headers = AUTH.copy()
     data = payload("TOP")
     person = image_bytes()
@@ -169,7 +175,7 @@ def test_rejects_invalid_requests_before_gms(gms, case, status, code):
     assert response.status_code == status
     assert response.json()["success"] is False
     assert response.json()["error"]["code"] == code
-    assert not gms["requests"]
+    assert not gemini["requests"]
 
 
 @pytest.mark.parametrize(("upstream", "status", "code"), [
@@ -179,11 +185,42 @@ def test_rejects_invalid_requests_before_gms(gms, case, status, code):
     (httpx.Response(503), 503, "VIRTUAL_FITTING_UNAVAILABLE"),
     (httpx.ReadTimeout("timed out"), 504, "VIRTUAL_FITTING_TIMEOUT"),
 ])
-def test_maps_gms_errors_without_retry(gms, upstream, status, code):
-    gms["response"] = upstream
+def test_maps_gemini_errors_without_retry(gemini, upstream, status, code):
+    gemini["response"] = upstream
     response = TestClient(app).post(
         PATH, headers=AUTH, data=payload("TOP"), files=uploads(image_bytes(), image_bytes()),
     )
     assert response.status_code == status
     assert response.json()["error"]["code"] == code
-    assert len(gms["requests"]) == 1
+    assert len(gemini["requests"]) == 1
+
+
+def test_missing_gemini_key_does_not_fall_back_to_gms(gemini, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GMS_API_KEY", "unused-gms-key")
+    monkeypatch.setattr("app.api.virtual_fittings.dotenv_values", lambda _: {})
+    response = TestClient(app).post(
+        PATH, headers=AUTH, data=payload("TOP"), files=uploads(image_bytes(), image_bytes()),
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "VIRTUAL_FITTING_UNAVAILABLE"
+    assert not gemini["requests"]
+
+
+@pytest.mark.parametrize(("size", "aspect_ratio"), [
+    ((8, 12), "2:3"),
+    ((9, 16), "9:16"),
+    ((16, 9), "16:9"),
+])
+def test_gemini_request_preserves_source_aspect_ratio(gemini, size, aspect_ratio):
+    person = BytesIO()
+    Image.new("RGB", size).save(person, format="PNG")
+    response = TestClient(app).post(
+        PATH, headers=AUTH, data=payload("TOP"),
+        files=uploads(person.getvalue(), image_bytes()),
+    )
+    assert response.status_code == 200
+    request, = gemini["requests"]
+    assert json.loads(request.content)["generationConfig"]["imageConfig"] == {
+        "aspectRatio": aspect_ratio,
+    }

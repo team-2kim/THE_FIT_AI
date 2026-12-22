@@ -8,11 +8,11 @@ from PIL import Image, ImageOps
 
 from app.services.virtual_fitting_prompt import build_outfit_parts
 
-GMS_MODEL_URL = (
-    "https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com"
+GEMINI_MODEL_URL = (
+    "https://generativelanguage.googleapis.com"
     "/v1beta/models/gemini-3.1-flash-image:generateContent"
 )
-GMS_TIMEOUT_SECONDS = 90
+GEMINI_TIMEOUT_SECONDS = 90
 
 MIME_BY_FORMAT = {
     "JPEG": "image/jpeg",
@@ -124,15 +124,15 @@ async def generate_fitting(
     )
 
     try:
-        async with asyncio.timeout(GMS_TIMEOUT_SECONDS):
+        async with asyncio.timeout(GEMINI_TIMEOUT_SECONDS):
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(
-                    GMS_TIMEOUT_SECONDS,
+                    GEMINI_TIMEOUT_SECONDS,
                     connect=10,
                 )
             ) as client:
                 response = await client.post(
-                    GMS_MODEL_URL,
+                    GEMINI_MODEL_URL,
                     headers={"x-goog-api-key": api_key},
                     json={
                         "contents": [{"parts": parts}],
