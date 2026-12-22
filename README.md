@@ -14,7 +14,7 @@ THE FIT의 Python AI 서버입니다. 설문 응답으로 체형을 분석하고
 
 - 인물 이미지 한 장과 상품 이미지 한 장 이상을 받아, 여러 상품을 함께 착용한 모습을 모델 호출 한 번으로 생성합니다.
 - 상의(`TOP`), 하의(`BOTTOM`), 아우터(`OUTER`), 원피스(`DRESS`), 신발(`SHOES`)에 맞는 지시를 공통 프롬프트에 추가합니다.
-- SSAFY GMS를 통해 Gemini 3.1 Flash Image를 호출하고, 피팅 결과를 JPEG 이미지로 반환합니다.
+- Gemini API를 직접 호출하여 Gemini 3.1 Flash Image로 가상 피팅 이미지를 생성하고, 피팅 결과를 JPEG 이미지로 반환합니다.
 
 ### 어울림 분석
 
@@ -76,8 +76,7 @@ python -m pip install -r requirements.txt
 | `BODY_ANALYSIS_SERVICE_TOKEN` | 체형 분석 API 호출에 사용하는 서비스 토큰 |
 | `VIRTUAL_FITTING_SERVICE_TOKEN` | 가상 피팅 API 호출에 사용하는 서비스 토큰 |
 | `STYLING_REPORT_SERVICE_TOKEN` | 어울림 분석 API 호출에 사용하는 서비스 토큰 |
-| `GEMINI_API_KEY` | 체형 분석 설명 및 어울림 분석 생성에 사용하는 Gemini API 키 |
-| `GMS_API_KEY` | 가상 피팅 이미지 생성에 사용하는 SSAFY GMS API 키 |
+| `GEMINI_API_KEY` | 체형 분석 설명, 가상 피팅 이미지 생성 및 어울림 분석에 사용하는 Gemini API 키 |
 
 서비스 토큰은 백엔드의 호출 설정과 같은 값으로 맞춥니다. 헬스 체크는 키 없이 실행할 수 있으며, 체형 분석은 Gemini 키가 비어 있으면 템플릿 설명을 반환합니다. `.env`는 Git에 커밋하지 않습니다.
 

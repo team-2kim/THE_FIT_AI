@@ -179,7 +179,7 @@ async def virtual_fittings(
         finally:
             await form.close()
 
-        api_key = os.getenv("GMS_API_KEY") or settings.get("GMS_API_KEY")
+        api_key = os.getenv("GEMINI_API_KEY") or settings.get("GEMINI_API_KEY")
         if not api_key:
             raise FittingError("VIRTUAL_FITTING_UNAVAILABLE")
         result = await generate_fitting(api_key, categories, images)
